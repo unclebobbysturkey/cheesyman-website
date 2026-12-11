@@ -1,0 +1,85 @@
+// Desk scoreboard backend for cheesyman.com
+// Serves compact, display-ready score data to the ESP32 desk scoreboard
+// (arduino-projects/projects/desk-scoreboard). The device has a 16x4 LCD and
+// little memory, so this service does the heavy lifting: it trims upstream
+// API responses down to short abbreviations, scores, and a status string.
+// Routes: GET /scoreboard_api/ping, /scoreboard_api/poc
+// Port: 3010
+
+require('dotenv').config();
+
+const express = require('express');
+const app = express();
+const port = process.env.PORT || 3010;
+
+// Bump this if the payload shape changes in a way old firmware can't read.
+// The device rejects any payload whose `v` it doesn't know.
+const PAYLOAD_VERSION = 1;
+
+// How often the device should poll, in seconds. Sent in every payload so the
+// polling rate can be changed without reflashing.
+const REFRESH_SEC = 30;
+
+// Builds the envelope every games response uses.
+function buildPayload(games, message = '') {
+    return {
+        v: PAYLOAD_VERSION,
+        serverTime: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        refreshSec: REFRESH_SEC,
+        message,
+        games
+    };
+}
+
+// Health check for the device and for curl. Not cached by nginx in any useful way.
+app.get('/scoreboard_api/ping', (req, res) => {
+    res.json({ ok: true, serverTime: new Date().toISOString() });
+});
+
+// Proof-of-concept data. Shaped exactly like the real feed will be, but made
+// up. The live game's clock and scores are derived from the current time, so
+// each poll shows something different. That proves the device is getting
+// fresh data end to end (WiFi -> Cloudflare -> nginx -> this app).
+app.get('/scoreboard_api/poc', (req, res) => {
+    const now = new Date();
+    const minute = now.getUTCMinutes();
+    const second = now.getUTCSeconds();
+
+    // A 60-minute "game": four 15-minute quarters that restart every hour.
+    const quarter = Math.floor(minute / 15) + 1;
+    const secondsLeft = 15 * 60 - ((minute % 15) * 60 + second);
+    const clock = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`;
+
+    const games = [
+        {
+            id: 'poc-live',
+            league: 'CFB',
+            status: 'live',
+            detail: `Q${quarter} ${clock}`,
+            away: { abbr: 'TEX', score: 3 * Math.floor(minute / 7), rank: 3 },
+            home: { abbr: 'OU', score: 7 * Math.floor(minute / 9), rank: 0 }
+        },
+        {
+            id: 'poc-final',
+            league: 'CBB',
+            status: 'final',
+            detail: 'FINAL',
+            away: { abbr: 'KU', score: 78, rank: 12 },
+            home: { abbr: 'BAY', score: 81, rank: 9 }
+        },
+        {
+            id: 'poc-pre',
+            league: 'EPL',
+            status: 'pre',
+            detail: '2:30PM',
+            away: { abbr: 'ARS', score: null, rank: 0 },
+            home: { abbr: 'LIV', score: null, rank: 0 }
+        }
+    ];
+
+    res.json(buildPayload(games, 'POC data'));
+});
+
+app.listen(port, () => {
+    console.log(`Scoreboard API server is running on port ${port}`);
+});
