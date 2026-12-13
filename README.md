@@ -17,6 +17,7 @@ Source code for [cheesyman.com](https://cheesyman.com) — a personal site with 
 | `cfb_matchup_app` | `/matchup_api/` | CFB head-to-head matchup history and box scores |
 | `cbb_main_app` | `/cbb_api/` | College basketball team info and schedules |
 | `race_schedule_app` | `/raceschedule/` | Motor racing schedules from a Postgres database |
+| `scoreboard_app` | `/scoreboard_api/` | Compact score feed for the ESP32 desk scoreboard |
 
 ## Running
 

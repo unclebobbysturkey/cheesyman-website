@@ -25,6 +25,7 @@ services:
       - cfb_matchup_app
       - cbb_main_app
       - race_schedule_app
+      - scoreboard_app
     # Allows containers to reach the host machine
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -154,6 +155,18 @@ services:
       - NODE_ENV=PROD
       - PORT=${calcio_main_app_PORT}
       - X_API_KEY=${X_API_KEY}
+
+  # Desk scoreboard app — compact, display-ready scores for the ESP32 desk scoreboard.
+  # Routes: GET /scoreboard_api/ping, /scoreboard_api/poc  |  Port 3010
+  scoreboard_app:
+    build: /home/webmaster/website/node/scoreboard_app
+    restart: unless-stopped
+    volumes:
+      - /home/webmaster/website/node/scoreboard_app:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=PROD
+      - PORT=${scoreboard_app_PORT}
 
   # PostgreSQL database — stores racing data.
   # Init scripts in /home/webmaster/website/init/ run once on first startup (schema, seed data).
