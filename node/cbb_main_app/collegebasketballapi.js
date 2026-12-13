@@ -176,7 +176,7 @@ function getGameDateTime(game) {
 // Main route — assembles team info, schedule, record, and logo into a single JSON response.
 app.get('/cbb_api/:schoolName', async (req, res) => {
     const schoolName = req.params.schoolName;
-    const year = req.query.year || 2026;
+    const year = req.query.year || 2027;
 
     const team = await getTeamData(schoolName);
     const scheduleData = await getScheduleData(schoolName, year);  // ← This returns {games, record}
