@@ -157,7 +157,8 @@ services:
       - X_API_KEY=${X_API_KEY}
 
   # Desk scoreboard app — compact, display-ready scores for the ESP32 desk scoreboard.
-  # Routes: GET /scoreboard_api/ping, /scoreboard_api/poc  |  Port 3010
+  # Routes: GET /scoreboard_api/ping, /poc, /cfb/last/:school  |  Port 3010
+  # Needs TOKEN (CFBD) in node/scoreboard_app/.env, same as rankings_app.
   scoreboard_app:
     build: /home/webmaster/website/node/scoreboard_app
     restart: unless-stopped

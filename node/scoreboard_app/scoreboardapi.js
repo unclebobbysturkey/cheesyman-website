@@ -3,12 +3,14 @@
 // (arduino-projects/projects/desk-scoreboard). The device has a 16x4 LCD and
 // little memory, so this service does the heavy lifting: it trims upstream
 // API responses down to short abbreviations, scores, and a status string.
-// Routes: GET /scoreboard_api/ping, /scoreboard_api/poc
+// Routes: GET /scoreboard_api/ping, /scoreboard_api/poc,
+//         /scoreboard_api/cfb/last/:school
 // Port: 3010
 
 require('dotenv').config();
 
 const express = require('express');
+const cfb = require('./cfb'); // after dotenv: reads TOKEN on load
 const app = express();
 const port = process.env.PORT || 3010;
 
@@ -20,12 +22,15 @@ const PAYLOAD_VERSION = 1;
 // polling rate can be changed without reflashing.
 const REFRESH_SEC = 30;
 
+// Nothing on screen can change (finished games only): poll slowly.
+const IDLE_REFRESH_SEC = 300;
+
 // Builds the envelope every games response uses.
-function buildPayload(games, message = '') {
+function buildPayload(games, message = '', refreshSec = REFRESH_SEC) {
     return {
         v: PAYLOAD_VERSION,
         serverTime: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-        refreshSec: REFRESH_SEC,
+        refreshSec,
         message,
         games
     };
@@ -78,6 +83,20 @@ app.get('/scoreboard_api/poc', (req, res) => {
     ];
 
     res.json(buildPayload(games, 'POC data'));
+});
+
+// The most recent completed CFB game for a school (full CFBD school name,
+// case-insensitive), e.g. /scoreboard_api/cfb/last/Indiana
+app.get('/scoreboard_api/cfb/last/:school', async (req, res) => {
+    const { school } = req.params;
+    try {
+        const game = await cfb.lastGame(school);
+        const games = game ? [game] : [];
+        res.json(buildPayload(games, game ? '' : 'No recent game', IDLE_REFRESH_SEC));
+    } catch (error) {
+        console.error(`Error building last game for ${school}:`, error);
+        res.status(error.status || 500).json({ error: error.message });
+    }
 });
 
 app.listen(port, () => {
