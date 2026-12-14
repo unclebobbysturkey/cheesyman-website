@@ -10,6 +10,11 @@ on:
       - 'nginx/*.conf'
       - 'compose.yaml'
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Deploy changes since this commit/ref (default: HEAD~1)'
+        required: false
+        default: ''
 
 # Never run two deploys against the server at the same time.
 concurrency:
@@ -50,12 +55,17 @@ jobs:
       env:
         BEFORE: ${{ github.event.before }}
         EVENT: ${{ github.event_name }}
+        INPUT_BASE: ${{ inputs.base }}
       run: |
-        BASE="$BEFORE"
-        if [ "$EVENT" != "push" ] || [ -z "$BASE" ] \
-           || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
-           || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+        if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_BASE" ]; then
+          # Manual run with an explicit base: fail loudly if it doesn't resolve.
+          BASE="$(git rev-parse --verify "${INPUT_BASE}^{commit}")"
+        elif [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] \
+           || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+           || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
           BASE="$(git rev-parse HEAD~1)"
+        else
+          BASE="$BEFORE"
         fi
         echo "Diffing ${BASE}..${GITHUB_SHA}"
         git diff --name-only "$BASE" "$GITHUB_SHA" > changed.txt
@@ -132,6 +142,7 @@ jobs:
           for svc in $SERVICES; do
             echo "${svc} changed — syncing"
             rsync -rltvz --delete \
+              --omit-dir-times \
               --exclude='.env' \
               --exclude='node_modules' \
               -e "ssh -i ~/.ssh/id_rsa" \
