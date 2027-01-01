@@ -3,13 +3,11 @@
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-// Start times are shown in the same timezone as the device's own clock
-// (TZ_INFO in the firmware's config.h).
-const DISPLAY_TZ = 'America/Chicago';
-
-// Games with no start time yet are stored upstream as midnight Eastern, so
-// their date is only right when read in Eastern.
-const TBD_TZ = 'America/New_York';
+// Timezone for the dates and times on the device. Keep it the same as the
+// device's own clock (TZ_INFO in the firmware's config.h).
+// Games with no start time yet are stored upstream as midnight Eastern, so a
+// zone further west would show them a day early.
+const DISPLAY_TZ = 'America/New_York';
 
 // Scores show games from the last 7 days and the next 7.
 const WINDOW_MS = 7 * DAY;
@@ -31,9 +29,9 @@ function nearGameTime(startDate, now = Date.now()) {
 }
 
 // "12/18"
-function shortDate(startDate, tbd = false) {
+function shortDate(startDate) {
     return new Date(startDate).toLocaleDateString('en-US', {
-        timeZone: tbd ? TBD_TZ : DISPLAY_TZ, month: 'numeric', day: 'numeric'
+        timeZone: DISPLAY_TZ, month: 'numeric', day: 'numeric'
     });
 }
 

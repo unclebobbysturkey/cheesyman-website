@@ -67,7 +67,7 @@ async function conferenceScores(conference) {
                 id: `cbb-${game.id}`,
                 league: 'CBB',
                 ...state,
-                date: shortDate(game.startDate, game.startTimeTbd),
+                date: shortDate(game.startDate),
                 away: side(game.awayTeamId, game.awayTeam, game.awayPoints),
                 home: side(game.homeTeamId, game.homeTeam, game.homePoints)
             }];

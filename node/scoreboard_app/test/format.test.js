@@ -8,10 +8,10 @@ const { shortDate, shortTime, teamName, inWindow } = require('../format');
 
 const NOW = Date.parse('2026-12-31T22:00:00Z');
 
-test('dates and times are Central; TBD dates are read in Eastern', () => {
-    assert.equal(shortTime('2027-01-02T18:00:00Z'), '12:00P');
-    assert.equal(shortDate('2027-01-02T02:00:00Z'), '1/1');
-    assert.equal(shortDate('2027-01-02T05:00:00Z', true), '1/2');
+test('dates and times are Eastern', () => {
+    assert.equal(shortTime('2027-01-02T17:00:00Z'), '12:00P');
+    assert.equal(shortDate('2027-01-02T04:30:00Z'), '1/1');
+    assert.equal(shortDate('2027-01-02T05:00:00Z'), '1/2');
 });
 
 test('scores window is 7 days each way', () => {
@@ -36,7 +36,7 @@ test('cfb game states', () => {
 
 test('cbb game states', () => {
     const game = { startDate: '2027-01-01T01:00:00Z', status: 'scheduled' };
-    assert.deepEqual(cbb.describe(game, NOW), { status: 'pre', detail: '7:00P' });
+    assert.deepEqual(cbb.describe(game, NOW), { status: 'pre', detail: '8:00P' });
     assert.equal(cbb.describe({ ...game, startTimeTbd: true }, NOW).detail, 'TBD');
     assert.equal(cbb.describe({ ...game, status: 'postponed' }, NOW).detail, 'PPD');
     assert.deepEqual(cbb.describe({ ...game, status: 'final', homePeriodPoints: [30, 30, 9] }, NOW),

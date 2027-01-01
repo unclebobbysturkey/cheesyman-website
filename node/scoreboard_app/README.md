@@ -67,7 +67,7 @@ Final games are shown as `FINAL 12/5`, `F/OT 10/24` or `F/2OT 12/5` (a shorter l
 | `league` | At most 4 chars. |
 | `status` | `pre`, `live`, or `final`. |
 | `detail` | At most 10 chars: clock, `LIVE`, `FINAL`, `F/OT`, start time (`3:30P`), `TBD`, `PPD` or `CANCELED`. |
-| `date` | `/scores` only: `12/18`. Dates and times there are US Central, to match the device's clock (`DISPLAY_TZ` in `format.js`). |
+| `date` | `/scores` only: `12/18`. Dates and times there are US Eastern, to match the device's clock (`DISPLAY_TZ` in `format.js`). |
 | `abbr` | At most 5 chars. |
 | `score` | Number, or `null` before the game starts. |
 | `rank` | Poll rank, `0` for unranked. |

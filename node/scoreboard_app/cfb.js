@@ -152,7 +152,7 @@ async function conferenceScores(conference) {
             return [{
                 ...toScoreboardGame(game, teams, ranksForGame(rankings, game)),
                 ...state,
-                date: shortDate(game.startDate, game.startTimeTBD)
+                date: shortDate(game.startDate)
             }];
         });
 }
