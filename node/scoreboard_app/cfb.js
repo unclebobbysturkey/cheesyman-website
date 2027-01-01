@@ -1,6 +1,9 @@
 // Turns CFBD data into scoreboard games (payload v1 format, see README.md).
 
 const cfbd = require('./cfbd');
+const {
+    MAX_GAME_MS, inWindow, shortDate, shortTime, finalLabel, teamName
+} = require('./format');
 
 // Poll used for the "#N" next to team names. Other options in CFBD:
 // 'Coaches Poll', 'Playoff Committee Rankings' (late season only).
@@ -118,4 +121,75 @@ async function lastGame(school) {
     return null;
 }
 
-module.exports = { lastGame, abbreviate, ranksForGame, finalDetail, currentSeason };
+// { status, detail } for a game, or null if it shouldn't be shown.
+function describe(game, now = Date.now()) {
+    if (game.completed) {
+        const periods = Math.max(
+            (game.homeLineScores || []).length,
+            (game.awayLineScores || []).length);
+        return { status: 'final', detail: finalLabel(periods - 4) };
+    }
+    if (game.startTimeTBD) return { status: 'pre', detail: 'TBD' };
+    const start = new Date(game.startDate).getTime();
+    if (start > now) return { status: 'pre', detail: shortTime(game.startDate) };
+    return now - start < MAX_GAME_MS ? { status: 'live', detail: 'LIVE' } : null;
+}
+
+async function conferenceScores(conference) {
+    const season = currentSeason();
+    const [allGames, teams, rankings] = await Promise.all([
+        cfbd.getConferenceGames(season, conference),
+        cfbd.getTeams(),
+        cfbd.getRankings(season)
+    ]);
+
+    return allGames
+        .filter(g => inWindow(g.startDate))
+        .sort((a, b) => new Date(a.startDate) - new Date(b.startDate))
+        .flatMap(game => {
+            const state = describe(game);
+            if (!state) return [];
+            return [{
+                ...toScoreboardGame(game, teams, ranksForGame(rankings, game)),
+                ...state,
+                date: shortDate(game.startDate, game.startTimeTBD)
+            }];
+        });
+}
+
+const POLLS = { ap: 'AP Top 25', coaches: 'Coaches Poll' };
+
+// The newest entry holding `pollName`. Postseason polls come after every regular week.
+function latestPoll(rankings, pollName) {
+    const order = r => (r.seasonType === 'regular' ? 0 : 1000) + r.week;
+    const newest = rankings
+        .filter(r => r.polls.some(p => p.poll === pollName && p.ranks.length > 0))
+        .sort((a, b) => order(b) - order(a))[0];
+    if (!newest) return null;
+    return {
+        asOf: newest.seasonType === 'regular' ? `WK ${newest.week}` : 'FINAL',
+        ranks: newest.polls.find(p => p.poll === pollName).ranks
+    };
+}
+
+// poll: 'ap' or 'coaches'. Returns { asOf, teams } or null.
+async function topTeams(poll) {
+    const season = currentSeason();
+    for (const year of [season, season - 1]) {
+        const latest = latestPoll(await cfbd.getRankings(year), POLLS[poll]);
+        if (!latest) continue;
+        return {
+            asOf: latest.asOf,
+            teams: latest.ranks
+                .filter(r => r.rank)
+                .sort((a, b) => a.rank - b.rank)
+                .map(r => ({ rank: r.rank, name: teamName(r.school) }))
+        };
+    }
+    return null;
+}
+
+module.exports = {
+    lastGame, conferenceScores, topTeams,
+    abbreviate, ranksForGame, finalDetail, currentSeason, latestPoll, describe
+};

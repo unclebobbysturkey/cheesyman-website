@@ -3,39 +3,20 @@
 // Call budget: the CFBD plan allows ~5000 calls/month, shared with the rest of
 // the site. With the TTLs below, a scoreboard running 24/7 costs at most
 // ~24 (games) + 4 (rankings) + 1 (teams) = ~29 calls/day per team/season,
-// i.e. under 1000/month.
+// i.e. under 1000/month. A board left on one conference's scores costs up to
+// 24 calls/day, plus 3 more for each hour with a game on.
 
 const { cached } = require('./cache');
+const { client } = require('./upstream');
+const { HOUR, nearGameTime } = require('./format');
 
-const BASE_URL = 'https://api.collegefootballdata.com';
-const token = process.env.TOKEN;
-
-const HOUR = 60 * 60 * 1000;
 const TTL = {
     teams: 24 * HOUR,    // ~1.5MB, changes a few times a year
     games: 1 * HOUR,     // "last game" only changes once a week
     rankings: 6 * HOUR   // polls come out once a week
 };
 
-async function cfbdGet(path) {
-    if (!token) throw new Error('TOKEN is not set (add it to node/scoreboard_app/.env)');
-
-    const response = await fetch(`${BASE_URL}${path}`, {
-        headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-        }
-    });
-
-    const remaining = response.headers.get('x-calllimit-remaining');
-    console.log(`[cfbd] GET ${path} -> ${response.status}` +
-        (remaining ? ` (calls remaining: ${remaining})` : ''));
-
-    if (!response.ok) {
-        throw new Error(`CFBD ${path} returned ${response.status}`);
-    }
-    return response.json();
-}
+const cfbdGet = client('cfbd', 'https://api.collegefootballdata.com');
 
 // All teams (every division), indexed by id and by lowercase school name.
 // Only the fields the scoreboard needs are kept, so the 1.5MB list isn't held in memory.
@@ -58,9 +39,16 @@ function getGames(year, school) {
         cfbdGet(`/games?year=${year}&team=${encodeURIComponent(school)}`));
 }
 
+// One conference's whole season (this API has no date filter).
+function getConferenceGames(year, conference) {
+    const ttl = games => games.some(g => nearGameTime(g.startDate)) ? HOUR / 4 : TTL.games;
+    return cached(`cfb:conf:${year}:${conference}`, ttl, () =>
+        cfbdGet(`/games?year=${year}&conference=${encodeURIComponent(conference)}`));
+}
+
 function getRankings(year) {
     return cached(`cfb:rankings:${year}`, TTL.rankings, () =>
         cfbdGet(`/rankings?year=${year}`));
 }
 
-module.exports = { getTeams, getGames, getRankings };
+module.exports = { getTeams, getGames, getConferenceGames, getRankings };
