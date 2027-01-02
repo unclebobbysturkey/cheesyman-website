@@ -1,16 +1,19 @@
 // Desk scoreboard backend for cheesyman.com
 // Serves compact, display-ready score data to the ESP32 desk scoreboard
-// (arduino-projects/projects/desk-scoreboard). The device has a 16x4 LCD and
+// (arduino-projects/projects/desk-scoreboard). The device has a 20x4 LCD and
 // little memory, so this service does the heavy lifting: it trims upstream
 // API responses down to short abbreviations, scores, and a status string.
 // Routes: GET /scoreboard_api/ping, /scoreboard_api/poc,
-//         /scoreboard_api/cfb/last/:school
+//         /scoreboard_api/cfb/last/:school,
+//         /scoreboard_api/scores/:sport/:conf, /scoreboard_api/rankings/:sport/:poll
 // Port: 3010
 
 require('dotenv').config();
 
 const express = require('express');
 const cfb = require('./cfb'); // after dotenv: reads TOKEN on load
+const cbb = require('./cbb');
+const { findConference } = require('./conferences');
 const app = express();
 const port = process.env.PORT || 3010;
 
@@ -24,6 +27,12 @@ const REFRESH_SEC = 30;
 
 // Nothing on screen can change (finished games only): poll slowly.
 const IDLE_REFRESH_SEC = 300;
+
+// Polls come out once a week.
+const RANKINGS_REFRESH_SEC = 3600;
+
+const SPORTS = new Map([['cfb', cfb], ['cbb', cbb]]);
+const POLL_NAMES = new Map([['ap', 'AP'], ['coaches', 'COACHES']]);
 
 // Builds the envelope every games response uses.
 function buildPayload(games, message = '', refreshSec = REFRESH_SEC) {
@@ -96,6 +105,48 @@ app.get('/scoreboard_api/cfb/last/:school', async (req, res) => {
     } catch (error) {
         console.error(`Error building last game for ${school}:`, error);
         res.status(error.status || 500).json({ error: error.message });
+    }
+});
+
+// Last week's and the coming week's games for a conference, oldest first,
+// e.g. /scoreboard_api/scores/cfb/b1g
+app.get('/scoreboard_api/scores/:sport/:conf', async (req, res) => {
+    const sportKey = req.params.sport.toLowerCase();
+    const sport = SPORTS.get(sportKey);
+    const conf = findConference(req.params.conf);
+    if (!sport || !conf) return res.status(404).json({ error: 'Unknown sport or conference' });
+
+    try {
+        const games = await sport.conferenceScores(conf[sportKey]);
+        res.json(buildPayload(games, games.length ? '' : 'No games', IDLE_REFRESH_SEC));
+    } catch (error) {
+        console.error(`Error building ${sportKey} scores for ${conf.code}:`, error);
+        res.status(500).json({ error: 'Failed to load scores' });
+    }
+});
+
+// The latest Top 25, e.g. /scoreboard_api/rankings/cbb/ap
+app.get('/scoreboard_api/rankings/:sport/:poll', async (req, res) => {
+    const sportKey = req.params.sport.toLowerCase();
+    const pollKey = req.params.poll.toLowerCase();
+    const sport = SPORTS.get(sportKey);
+    if (!sport || !POLL_NAMES.has(pollKey)) {
+        return res.status(404).json({ error: 'Unknown sport or poll' });
+    }
+
+    try {
+        const top = await sport.topTeams(pollKey);
+        const { games, ...envelope } = buildPayload([], top ? '' : 'No poll yet', RANKINGS_REFRESH_SEC);
+        res.json({
+            ...envelope,
+            league: sportKey.toUpperCase(),
+            poll: POLL_NAMES.get(pollKey),
+            asOf: top ? top.asOf : '',
+            teams: top ? top.teams : []
+        });
+    } catch (error) {
+        console.error(`Error building ${sportKey} ${pollKey} rankings:`, error);
+        res.status(500).json({ error: 'Failed to load rankings' });
     }
 });
 

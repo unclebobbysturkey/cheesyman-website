@@ -6,6 +6,7 @@
 
 const entries = new Map(); // key -> { value, expiresAt, pending }
 
+// `ttlMs` is a number, or a function of the loaded value.
 async function cached(key, ttlMs, loader) {
     const entry = entries.get(key);
     const now = Date.now();
@@ -20,7 +21,8 @@ async function cached(key, ttlMs, loader) {
     const pending = (async () => {
         try {
             const value = await loader();
-            entries.set(key, { value, expiresAt: Date.now() + ttlMs, pending: null });
+            const ttl = typeof ttlMs === 'function' ? ttlMs(value) : ttlMs;
+            entries.set(key, { value, expiresAt: Date.now() + ttl, pending: null });
             return value;
         } catch (error) {
             if (entry && entry.value !== undefined) {
